@@ -20,6 +20,7 @@ class Database:
             database=self.database
         )
 
+    # <-- REPLACE your old fetch_movies with this one
     def fetch_movies(self, query=""):
         db = self.connect()
         cursor = db.cursor(dictionary=True)
@@ -35,8 +36,9 @@ class Database:
             JOIN branches b ON b.branch_id = bp.branch_id
             WHERE LOWER(p.product_name) LIKE CONCAT('%', %s, '%')
                OR LOWER(b.branch_name) LIKE CONCAT('%', %s, '%')
+               OR CAST(p.price AS CHAR) LIKE CONCAT('%', %s, '%')
             """
-            cursor.execute(sql, (query.lower(), query.lower()))
+            cursor.execute(sql, (query.lower(), query.lower(), query))
         else:
             sql = """
             SELECT 
@@ -74,21 +76,35 @@ class MovieApp:
             query = ""
             if request.method == 'POST':
                 data = request.get_json(silent=True) or {}
+                print("POST data:", request.get_json())
                 query = data.get('query', '').strip()
             else:
-                data = {}  # safe default
                 query = request.args.get('query', '').strip()
 
-            # DEBUG LOG
-            print("==== DEBUG START ====")
-            print("Raw data from request:", data if request.method == 'POST' else request.args)
-            print("Query received (repr):", repr(query))
-            print("Query lower():", query.lower() if query else "")
-            print("==== DEBUG END ====")
-
             results = self.db.fetch_movies(query)
-            print("DB RESULTS:", results)
             return jsonify(results)
+
+        # 🔥 New autocomplete endpoint
+        @self.app.route('/suggest', methods=['GET'])
+        def suggest():
+            q = request.args.get('q', '').strip().lower()
+            prefix = request.args.get('prefix', 'true').lower() == 'true'
+            if not q:
+                return jsonify([])
+
+            db = self.db.connect()
+            cursor = db.cursor()
+            cursor.execute("""
+                SELECT DISTINCT p.product_name
+                FROM products p
+                WHERE LOWER(p.product_name) LIKE %s
+                ORDER BY p.product_name ASC
+                LIMIT 5
+            """, (q + '%',))   # <-- Prefix match
+            suggestions = [row[0] for row in cursor.fetchall()]
+            cursor.close()
+            db.close()
+            return jsonify(suggestions)
 
     def run(self, debug=True, port=5000):
         self.app.run(debug=debug, port=port)

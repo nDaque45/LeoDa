@@ -1,4 +1,3 @@
-
 :root{
   --bg:#0f1111;
   --bg-sub:#131921;
@@ -78,3 +77,40 @@ justify-content:end;}
 .pagination button.active{background:#111827;color:#fff;border-color:#111827}
 /* Utility */
 .sr{position:absolute;left:-9999px}
+.searchbar {
+  display: grid;
+  grid-template-columns: 150px 1fr 52px;
+  position: relative; /* importante */
+}
+
+#suggestions {
+  position: absolute;
+  top: 100%;     /* diretso ubos sa .searchbar */
+  left: 0;       /* sugod sa pinaka-left sa searchbar */
+  width: 100%;   /* span tibuok width sa searchbar */
+  background: #fff;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+  max-height: 200px;
+  overflow-y: auto;
+  z-index: 1000;
+}
+
+.prefix-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  cursor: pointer;
+  color: #111;                /* dark text */
+  background: #febd69;        /* accent color */
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-weight: 600;
+  border: 1px solid #febd69;  /* Amazon accent color */
+}
+
+.prefix-toggle input {
+  margin-right: 6px;
+}

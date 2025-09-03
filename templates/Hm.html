@@ -25,6 +25,10 @@
         </select>
         <input id="searchInput" type="search" placeholder="Search Amazon" aria-label="Search" />
         <button class="btn" type="button" onclick="applyFilters()">🔍</button>
+        <label class="prefix-toggle">
+            <input type="checkbox"   id="prefixToggle" checked />
+    Prefix Query
+         </label>
       </div>
       <div class="top-actions">
         <span class="chip">Hello, sign in</span>
@@ -112,71 +116,116 @@
     </section>
   </main>
   
-  <!-- Inline JS -->
-  <script>
-  document.addEventListener("DOMContentLoaded", () => {
-  // Automatic fetch without user input
-  fetchMovies();
-});
-async function fetchMovies(query = "") {
-  console.log("fetchMovies sending query:", query);
-  const response = await fetch("/movies", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ query })
-  });
-  const data = await response.json();
-  console.log("Raw fetch data:", data);
-  renderResults(data);
-}
-
-function renderResults(branch_products) {
-  console.log("Movies received (inside renderResults):", branch_products);
-
-  if (branch_products.results) {
-    branch_products = branch_products.results;
-  }
-
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const input = document.getElementById("searchInput");
+  const searchbar = document.querySelector(".searchbar");
   const list = document.getElementById("results");
-  list.innerHTML = "";
+  const template = document.getElementById("cardTemplate");
+  const prefixToggle = document.getElementById("prefixToggle");
 
-  document.getElementById("count").textContent = branch_products.length;
-  const q = document.getElementById("searchInput").value.trim();
-  document.getElementById("queryLabel").textContent = q || "All";
+  if (!input || !searchbar || !list || !template) return;
 
-  if (!branch_products || branch_products.length === 0) {
-    list.innerHTML = "<p>No results found</p>";
-    return;
+  // Create suggestion box
+  const suggestionBox = document.createElement("div");
+  suggestionBox.id = "suggestions";
+  suggestionBox.style.position = "absolute";
+  suggestionBox.style.background = "#fff";
+  suggestionBox.style.border = "1px solid #ccc";
+  suggestionBox.style.width = (input.offsetWidth || 200) + "px";
+  suggestionBox.style.zIndex = "1000";
+  suggestionBox.style.maxHeight = "200px";
+  suggestionBox.style.overflowY = "auto";
+  searchbar.appendChild(suggestionBox);
+
+  // --- Fetch movies on page load ONLY if checkbox is checked ---
+  if (prefixToggle.checked) {
+    fetchMovies();
   }
 
-  const template = document.getElementById("cardTemplate");
+  // === Autocomplete ===
+  input.addEventListener("input", async () => {
+    const q = input.value.trim();
+    suggestionBox.innerHTML = "";
 
-  branch_products.forEach(item => {
-    // Clone the card template
-    const clone = template.content.cloneNode(true);
+    // Only fetch suggestions if checkbox is checked
+    if (!prefixToggle.checked || !q) return;
 
-    // Fill in the details
-    clone.querySelector(".title").textContent = item.product_name;
-    clone.querySelector(".price").textContent = `$${item.price}`;
-    clone.querySelector(".muted.ship").textContent = item.branch_name;
+    try {
+      const res = await fetch("/suggest?q=" + encodeURIComponent(q) + "&prefix=" + prefixToggle.checked);
+      const data = await res.json();
 
-    // Optionally, you can handle Prime badge or rating here if you have that info
-    // e.g., clone.querySelector(".prime-badge").style.display = item.prime ? "inline-block" : "none";
+      data.forEach(word => {
+        const item = document.createElement("div");
+        item.textContent = word;
+        item.style.padding = "5px";
+        item.style.cursor = "pointer";
+        item.style.background = "#fff";
+        item.style.color = "#000";
 
-    // Append the clone to the results container
-    list.appendChild(clone);
+        item.addEventListener("mouseover", () => item.style.background = "#f0f0f0");
+        item.addEventListener("mouseout", () => item.style.background = "#fff");
+
+        item.addEventListener("click", () => {
+          input.value = word;
+          suggestionBox.innerHTML = "";
+          if (prefixToggle.checked) fetchMovies(word); // only fetch if checked
+        });
+
+        suggestionBox.appendChild(item);
+      });
+    } catch (err) {
+      console.error("Autocomplete fetch failed:", err);
+    }
   });
-}
 
-// Keep applyFilters outside renderResults
-function applyFilters(e) {
-  if (e && e.preventDefault) e.preventDefault();
-  const q = document.getElementById("searchInput").value.trim();
-  console.log("applyFilters → searching for:", q);
-  fetchMovies(q);
-}
+  // --- Close suggestions when clicking outside ---
+  document.addEventListener("click", (e) => {
+    if (!searchbar.contains(e.target)) suggestionBox.innerHTML = "";
+  });
+
+  // --- Fetch movies function ---
+  async function fetchMovies(query = "") {
+    // STOP fetch if checkbox is unchecked
+    if (!prefixToggle.checked) return;
+
+    try {
+      const response = await fetch("/movies", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query })
+      });
+      const data = await response.json();
+      renderResults(data);
+    } catch (err) {
+      console.error("fetchMovies failed:", err);
+    }
+  }
+
+  // --- Render results ---
+  function renderResults(branch_products) {
+    if (!branch_products || !Array.isArray(branch_products) || branch_products.length === 0) {
+      list.innerHTML = "<p>No results found</p>";
+      document.getElementById("count").textContent = 0;
+      document.getElementById("queryLabel").textContent = input.value.trim() || "All";
+      return;
+    }
+
+    list.innerHTML = "";
+    document.getElementById("count").textContent = branch_products.length;
+    document.getElementById("queryLabel").textContent = input.value.trim() || "All";
+
+    branch_products.forEach(item => {
+      const clone = template.content.cloneNode(true);
+      clone.querySelector(".title").textContent = item.product_name;
+      clone.querySelector(".price").textContent = `$${item.price}`;
+      clone.querySelector(".muted.ship").textContent = item.branch_name;
+      list.appendChild(clone);
+    });
+  }
+
+});
 </script>
-
   <template id="cardTemplate">
     <article class="card">
       <div class="imgbox" aria-hidden="true">
